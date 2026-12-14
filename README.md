@@ -179,3 +179,195 @@ classDiagram
 
 A participant is a **Player** (FIFA 1v1, F1), a **Team** (CS2) or a **Lineup** (a FIFA 2v2+ side).
 Tournaments only work with participants, so the same code runs every game.
+
+---
+
+## 5. Database design (Phase 1)
+
+PostgreSQL, 16 tables. Players, teams and 2v2+ lineups share one supertype, `participant`. Tournaments,
+matches and ratings point only to it, as in the Phase 1 class diagram.
+
+### E/R diagrams
+
+**Participants**
+
+```mermaid
+erDiagram
+    participant ||--o| player : "is a"
+    participant ||--o| team : "is a"
+    team ||--o{ team_member : has
+    player ||--o{ team_member : joins
+    participant ||--o{ lineup_player : "lineup of 2-4"
+    player ||--o{ lineup_player : "plays in"
+
+    participant {
+        bigint id PK
+        varchar type
+    }
+    player {
+        bigint id PK, FK
+        varchar nickname UK
+        int fifa_rating
+        int f1_rating
+    }
+    team {
+        bigint id PK, FK
+        varchar game
+        varchar name
+    }
+    team_member {
+        bigint team_id PK, FK
+        bigint player_id PK, FK
+        varchar game
+    }
+    lineup_player {
+        bigint lineup_id PK, FK
+        bigint player_id PK, FK
+    }
+```
+
+**Tournaments and matches**
+
+```mermaid
+erDiagram
+    tournament ||--o{ tournament_entry : has
+    participant ||--o{ tournament_entry : enters
+    tournament |o--o{ match : contains
+    track |o--o{ match : hosts
+    match ||--o{ match_entry : "has sides"
+    participant ||--o{ match_entry : "plays as"
+
+    tournament {
+        bigint id PK
+        varchar name
+        varchar game
+        varchar mode
+        varchar format
+        varchar seeding
+        varchar side_forming
+        timestamptz created_at
+    }
+    tournament_entry {
+        bigint tournament_id PK, FK
+        bigint participant_id PK, FK
+        int seed
+    }
+    match {
+        bigint id PK
+        bigint tournament_id FK
+        varchar game
+        varchar mode
+        int round
+        int slot
+        bigint track_id FK
+        timestamptz played_at
+    }
+    track {
+        bigint id PK
+        varchar name UK
+    }
+    match_entry {
+        bigint match_id PK, FK
+        bigint participant_id PK, FK
+        int score
+        int penalty_score
+    }
+```
+
+**Ratings and records**
+
+```mermaid
+erDiagram
+    match ||--o{ rating_change : causes
+    participant ||--o{ rating_change : receives
+    match ||--o{ club_record : "set in"
+    participant ||--o{ club_record : holds
+    track |o--o{ club_record : "lap record"
+
+    rating_change {
+        bigint match_id PK, FK
+        bigint participant_id PK, FK
+        numeric rating_before
+        numeric rating_after
+    }
+    club_record {
+        bigint id PK
+        varchar game
+        varchar mode
+        varchar record_type
+        bigint track_id FK
+        bigint participant_id FK
+        bigint match_id FK
+        numeric value
+    }
+```
+
+**Appearances and stats**
+
+```mermaid
+erDiagram
+    match_entry ||--o{ appearance : fields
+    player ||--o{ appearance : makes
+    appearance ||--o| fifa_stats : has
+    appearance ||--o| cs2_stats : has
+    appearance ||--o| f1_stats : has
+    team |o--o{ f1_stats : "scores for"
+
+    appearance {
+        bigint id PK
+        bigint match_id FK
+        bigint participant_id FK
+        bigint player_id FK
+    }
+    fifa_stats {
+        bigint appearance_id PK, FK
+        int goals
+        int assists
+        int shots
+        numeric match_rating
+    }
+    cs2_stats {
+        bigint appearance_id PK, FK
+        int kills
+        int deaths
+        int assists
+        numeric adr
+        numeric headshot_pct
+        int mvps
+    }
+    f1_stats {
+        bigint appearance_id PK, FK
+        bigint team_id FK
+        int grid_position
+        int finish_position
+        int total_time_ms
+        int best_lap_ms
+        int pit_stops
+        int penalty_seconds
+        boolean dnf
+    }
+```
+
+### Database schema
+
+| Table | Columns | Keys and constraints |
+|-------|---------|----------------------|
+| `participant` | id, type | PK id. Type is PLAYER, TEAM or LINEUP. |
+| `player` | id, nickname, fifa_rating, f1_rating | PK id → participant. Nickname is unique. |
+| `team` | id, game, name | PK id → participant. Name is unique per game. |
+| `team_member` | team_id, player_id, game | PK (team_id, player_id). One team per game for a player. |
+| `lineup_player` | lineup_id, player_id | PK (lineup_id, player_id). FK → participant, player. |
+| `track` | id, name | PK id. Name is unique. |
+| `tournament` | id, name, game, mode, format, seeding, side_forming, created_at | PK id. |
+| `tournament_entry` | tournament_id, participant_id, seed | PK (tournament_id, participant_id). Seed is unique in a tournament. |
+| `match` | id, tournament_id, game, mode, round, slot, track_id, played_at | PK id. FK → tournament, track. No tournament means friendly. |
+| `match_entry` | match_id, participant_id, score, penalty_score | PK (match_id, participant_id). |
+| `appearance` | id, match_id, participant_id, player_id | PK id. FK → match_entry, player. A player appears once per match. |
+| `fifa_stats` | appearance_id, goals, assists, shots, match_rating | PK appearance_id → appearance. |
+| `cs2_stats` | appearance_id, kills, deaths, assists, adr, headshot_pct, mvps | PK appearance_id → appearance. |
+| `f1_stats` | appearance_id, team_id, grid_position, finish_position, total_time_ms, best_lap_ms, pit_stops, penalty_seconds, dnf | PK appearance_id → appearance. team_id → team. |
+| `rating_change` | match_id, participant_id, rating_before, rating_after | PK (match_id, participant_id). |
+| `club_record` | id, game, mode, record_type, track_id, participant_id, match_id, value | PK id. FK → track, participant, match. |
+
+A participant's current rating is `rating_after` from their latest match in that game and mode.
+With no matches it is **1000**.
