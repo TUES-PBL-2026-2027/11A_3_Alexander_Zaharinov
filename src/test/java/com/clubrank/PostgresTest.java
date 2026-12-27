@@ -29,7 +29,7 @@ public abstract class PostgresTest {
 
     // Each test starts from an empty database, so it cannot depend on what another test saved.
     @BeforeEach
-    void emptyAllTables() {
+    protected void emptyAllTables() {
         String tables = String.join(", ", tableNames());
         jdbc.sql("TRUNCATE " + tables + " RESTART IDENTITY CASCADE").update();
     }

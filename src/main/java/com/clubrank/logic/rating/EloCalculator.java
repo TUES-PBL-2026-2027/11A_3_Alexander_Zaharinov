@@ -3,12 +3,15 @@ package com.clubrank.logic.rating;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.springframework.stereotype.Component;
+
 import com.clubrank.logic.game.Game;
 import com.clubrank.model.Match;
 import com.clubrank.model.MatchEntry;
 import com.clubrank.model.RatingChange;
 
 /** Elo for any game. It only asks the game who did better, through duel. */
+@Component
 public class EloCalculator {
 
     private static final double K = 32;

@@ -1,0 +1,219 @@
+package com.clubrank.data.postgres;
+
+import java.math.BigDecimal;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+import com.clubrank.data.MatchRepository;
+import com.clubrank.data.ParticipantRepository;
+import com.clubrank.model.Appearance;
+import com.clubrank.model.FifaStats;
+import com.clubrank.model.Match;
+import com.clubrank.model.MatchEntry;
+import com.clubrank.model.Mode;
+import com.clubrank.model.Participant;
+import com.clubrank.model.PlayerStats;
+
+@Repository
+public class PostgresMatchRepository implements MatchRepository {
+
+    private static final String SELECT =
+            "SELECT id, tournament_id, mode, round, slot, track_id, played_at FROM match ";
+
+    private final JdbcClient jdbc;
+    private final ParticipantRepository participants;
+
+    public PostgresMatchRepository(JdbcClient jdbc, ParticipantRepository participants) {
+        this.jdbc = jdbc;
+        this.participants = participants;
+    }
+
+    @Override
+    public void create(long tournamentId, Mode mode, int round, int slot, Long trackId,
+            List<Long> participantIds) {
+        long id = jdbc.sql("""
+                        INSERT INTO match (tournament_id, game, mode, round, slot, track_id)
+                        VALUES (?, ?, ?, ?, ?, ?) RETURNING id
+                        """)
+                .params(tournamentId, mode.game().name(), mode.name(), round, slot, trackId)
+                .query(Long.class)
+                .single();
+        insertEntries(id, participantIds);
+    }
+
+    @Override
+    public Optional<Match> findById(long id) {
+        return load(jdbc.sql(SELECT + "WHERE id = ?").param(id)).stream().findFirst();
+    }
+
+    @Override
+    public List<Match> findByTournament(long tournamentId) {
+        return load(jdbc.sql(SELECT + "WHERE tournament_id = ? ORDER BY round, slot").param(tournamentId));
+    }
+
+    // The id decides between matches saved at the same moment, so the order is always the same.
+    @Override
+    public List<Match> findPlayed(Mode mode) {
+        return load(jdbc.sql(SELECT + """
+                        WHERE mode = ? AND tournament_id IS NOT NULL AND played_at IS NOT NULL
+                        ORDER BY played_at, id
+                        """)
+                .param(mode.name()));
+    }
+
+    @Override
+    public void saveResult(Match match) {
+        jdbc.sql("UPDATE match SET played_at = ? WHERE id = ?")
+                .params(match.playedAt().atOffset(ZoneOffset.UTC), match.id())
+                .update();
+        // Deleting an appearance also deletes its stats (ON DELETE CASCADE).
+        jdbc.sql("DELETE FROM appearance WHERE match_id = ?")
+                .param(match.id())
+                .update();
+        for (MatchEntry side : match.entries()) {
+            long participantId = side.participant().id();
+            jdbc.sql("UPDATE match_entry SET score = ?, penalty_score = ? WHERE match_id = ? AND participant_id = ?")
+                    .params(side.score(), side.penaltyScore(), match.id(), participantId)
+                    .update();
+            for (Appearance appearance : side.appearances()) {
+                saveAppearance(match.id(), participantId, appearance);
+            }
+        }
+    }
+
+    @Override
+    public void replaceParticipants(long matchId, List<Long> participantIds) {
+        jdbc.sql("DELETE FROM match_entry WHERE match_id = ?")
+                .param(matchId)
+                .update();
+        insertEntries(matchId, participantIds);
+    }
+
+    private void insertEntries(long matchId, List<Long> participantIds) {
+        for (long participantId : participantIds) {
+            jdbc.sql("INSERT INTO match_entry (match_id, participant_id) VALUES (?, ?)")
+                    .params(matchId, participantId)
+                    .update();
+        }
+    }
+
+    private void saveAppearance(long matchId, long participantId, Appearance appearance) {
+        long id = jdbc.sql("""
+                        INSERT INTO appearance (match_id, participant_id, player_id)
+                        VALUES (?, ?, ?) RETURNING id
+                        """)
+                .params(matchId, participantId, appearance.playerId())
+                .query(Long.class)
+                .single();
+        // FifaStats is the only kind for now. No stats means no row.
+        if (appearance.stats() instanceof FifaStats stats) {
+            jdbc.sql("""
+                            INSERT INTO fifa_stats (appearance_id, goals, assists, shots, match_rating)
+                            VALUES (?, ?, ?, ?, ?)
+                            """)
+                    .params(id, stats.goals(), stats.assists(), stats.shots(), stats.matchRating())
+                    .update();
+        }
+    }
+
+    // A match row before its entries are added.
+    private record MatchRow(long id, Long tournamentId, Mode mode, Integer round, Integer slot, Long trackId,
+            OffsetDateTime playedAt) {
+    }
+
+    private record EntryRow(long matchId, long participantId, Integer score, Integer penaltyScore) {
+    }
+
+    private record Side(long matchId, long participantId) {
+    }
+
+    // The same few queries for one match or for hundreds: matches, entries, appearances, participants.
+    private List<Match> load(JdbcClient.StatementSpec matchQuery) {
+        List<MatchRow> rows = matchQuery.query((row, number) -> toMatchRow(row)).list();
+        if (rows.isEmpty()) {
+            return List.of();
+        }
+        List<Long> matchIds = rows.stream().map(MatchRow::id).toList();
+        List<EntryRow> entries = loadEntries(matchIds);
+        Map<Side, List<Appearance>> appearances = loadAppearances(matchIds);
+        Map<Long, Participant> found = participants.findByIds(
+                entries.stream().map(EntryRow::participantId).distinct().toList());
+
+        Map<Long, List<MatchEntry>> sides = new HashMap<>();
+        for (EntryRow entry : entries) {
+            sides.computeIfAbsent(entry.matchId(), id -> new ArrayList<>())
+                    .add(new MatchEntry(found.get(entry.participantId()), entry.score(), entry.penaltyScore(),
+                            appearances.getOrDefault(new Side(entry.matchId(), entry.participantId()), List.of())));
+        }
+        return rows.stream()
+                .map(row -> new Match(row.id(), row.tournamentId(), row.mode(), row.round(), row.slot(),
+                        row.trackId(), row.playedAt() == null ? null : row.playedAt().toInstant(),
+                        sides.getOrDefault(row.id(), List.of())))
+                .toList();
+    }
+
+    private MatchRow toMatchRow(ResultSet row) throws SQLException {
+        return new MatchRow(
+                row.getLong("id"),
+                row.getObject("tournament_id", Long.class),
+                Mode.valueOf(row.getString("mode")),
+                row.getObject("round", Integer.class),
+                row.getObject("slot", Integer.class),
+                row.getObject("track_id", Long.class),
+                row.getObject("played_at", OffsetDateTime.class));
+    }
+
+    private List<EntryRow> loadEntries(List<Long> matchIds) {
+        return jdbc.sql("""
+                        SELECT match_id, participant_id, score, penalty_score FROM match_entry
+                        WHERE match_id IN (:ids)
+                        ORDER BY match_id, participant_id
+                        """)
+                .param("ids", matchIds)
+                .query((row, number) -> new EntryRow(
+                        row.getLong("match_id"),
+                        row.getLong("participant_id"),
+                        row.getObject("score", Integer.class),
+                        row.getObject("penalty_score", Integer.class)))
+                .list();
+    }
+
+    private Map<Side, List<Appearance>> loadAppearances(List<Long> matchIds) {
+        Map<Side, List<Appearance>> appearances = new HashMap<>();
+        jdbc.sql("""
+                        SELECT a.match_id, a.participant_id, a.player_id,
+                               f.goals, f.assists, f.shots, f.match_rating
+                        FROM appearance a
+                        LEFT JOIN fifa_stats f ON f.appearance_id = a.id
+                        WHERE a.match_id IN (:ids)
+                        ORDER BY a.id
+                        """)
+                .param("ids", matchIds)
+                .query(row -> {
+                    Side side = new Side(row.getLong("match_id"), row.getLong("participant_id"));
+                    appearances.computeIfAbsent(side, key -> new ArrayList<>())
+                            .add(new Appearance(row.getLong("player_id"), toStats(row)));
+                });
+        return appearances;
+    }
+
+    // The LEFT JOIN gives nulls when nobody wrote the stats down.
+    private PlayerStats toStats(ResultSet row) throws SQLException {
+        if (row.getObject("goals") == null) {
+            return null;
+        }
+        BigDecimal rating = row.getBigDecimal("match_rating");
+        return new FifaStats(row.getInt("goals"), row.getInt("assists"), row.getInt("shots"),
+                rating == null ? null : rating.doubleValue());
+    }
+}

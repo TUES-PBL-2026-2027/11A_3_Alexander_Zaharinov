@@ -1,0 +1,102 @@
+package com.clubrank.logic.service;
+
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import java.time.Clock;
+import java.util.List;
+import java.util.Map;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import com.clubrank.data.MatchRepository;
+import com.clubrank.data.ParticipantRepository;
+import com.clubrank.data.TournamentRepository;
+import com.clubrank.logic.RuleBook;
+import com.clubrank.logic.errors.InvalidInputException;
+import com.clubrank.logic.errors.NotFoundException;
+import com.clubrank.logic.format.KnockoutFormat;
+import com.clubrank.logic.game.FifaGame;
+import com.clubrank.model.FormatType;
+import com.clubrank.model.GameType;
+import com.clubrank.model.Mode;
+import com.clubrank.model.Player;
+import com.clubrank.model.SeedingType;
+import com.clubrank.model.Team;
+
+/** Only the refused cases. Creating a tournament that works is tested on the real database. */
+@ExtendWith(MockitoExtension.class)
+class TournamentServiceTest {
+
+    @Mock
+    private TournamentRepository tournaments;
+
+    @Mock
+    private MatchRepository matches;
+
+    @Mock
+    private ParticipantRepository participants;
+
+    private TournamentService service;
+
+    private final Player ana = new Player(1, "Ana", null, null);
+
+    @BeforeEach
+    void createTheService() {
+        RuleBook rules = new RuleBook(List.of(new FifaGame()), List.of(new KnockoutFormat()));
+        service = new TournamentService(tournaments, matches, participants, rules, Clock.systemUTC());
+    }
+
+    @Test
+    void theGameMustAllowTheFormat() {
+        assertThrows(InvalidInputException.class,
+                () -> create(Mode.FIFA_1V1, FormatType.CHAMPIONSHIP, List.of(1L, 2L)));
+        verifyNoInteractions(tournaments, matches);
+    }
+
+    @Test
+    void modesThatAreNotBuiltYetAreRefused() {
+        assertThrows(InvalidInputException.class,
+                () -> create(Mode.FIFA_2V2, FormatType.KNOCKOUT, List.of(1L, 2L)));
+        assertThrows(InvalidInputException.class,
+                () -> create(Mode.CS2_5V5, FormatType.KNOCKOUT, List.of(1L, 2L)));
+        verifyNoInteractions(tournaments, matches);
+    }
+
+    @Test
+    void thereMustBeTwoDifferentEntrants() {
+        assertThrows(InvalidInputException.class,
+                () -> create(Mode.FIFA_1V1, FormatType.KNOCKOUT, List.of(1L)));
+        assertThrows(InvalidInputException.class,
+                () -> create(Mode.FIFA_1V1, FormatType.KNOCKOUT, List.of(1L, 1L)));
+        verifyNoInteractions(tournaments, matches);
+    }
+
+    @Test
+    void everyEntrantMustExist() {
+        when(participants.findByIds(List.of(1L, 2L))).thenReturn(Map.of(1L, ana));
+
+        assertThrows(NotFoundException.class,
+                () -> create(Mode.FIFA_1V1, FormatType.KNOCKOUT, List.of(1L, 2L)));
+        verifyNoInteractions(tournaments, matches);
+    }
+
+    @Test
+    void aTeamCannotEnterFifaOneAgainstOne() {
+        when(participants.findByIds(List.of(1L, 2L)))
+                .thenReturn(Map.of(1L, ana, 2L, new Team(2, GameType.CS2, "Wolves", List.of())));
+
+        assertThrows(InvalidInputException.class,
+                () -> create(Mode.FIFA_1V1, FormatType.KNOCKOUT, List.of(1L, 2L)));
+        verifyNoInteractions(tournaments, matches);
+    }
+
+    private void create(Mode mode, FormatType format, List<Long> ids) {
+        service.create("Cup", mode, format, SeedingType.CLUB_RATING, ids);
+    }
+}

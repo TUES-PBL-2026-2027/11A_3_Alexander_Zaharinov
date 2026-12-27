@@ -3,6 +3,8 @@ package com.clubrank.logic.game;
 import java.util.List;
 import java.util.Set;
 
+import org.springframework.stereotype.Component;
+
 import com.clubrank.logic.errors.InvalidInputException;
 import com.clubrank.model.Appearance;
 import com.clubrank.model.FifaStats;
@@ -12,6 +14,7 @@ import com.clubrank.model.Match;
 import com.clubrank.model.MatchEntry;
 import com.clubrank.model.Mode;
 
+@Component
 public class FifaGame extends TwoSidedGame {
 
     @Override
