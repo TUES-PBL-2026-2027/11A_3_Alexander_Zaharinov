@@ -1,13 +1,16 @@
 package com.clubrank.logic.game;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
+import com.clubrank.model.ClubRecord;
 import com.clubrank.model.FormatType;
 import com.clubrank.model.GameType;
 import com.clubrank.model.Match;
 import com.clubrank.model.MatchEntry;
 import com.clubrank.model.Mode;
+import com.clubrank.model.RecordType;
 
 /** The rules of one game. */
 public interface Game {
@@ -29,6 +32,16 @@ public interface Game {
 
     /** How a did against b: 1 for a win, 0.5 for a draw, 0 for a loss. */
     double duel(MatchEntry a, MatchEntry b);
+
+    Set<RecordType> recordTypes();
+
+    /**
+     * Everything reached in this match that could be a record. Win streaks are left out, because they
+     * need more than one match.
+     */
+    List<ClubRecord> recordCandidates(Match match);
+
+    List<StatType> statTypes();
 
     /** The side that beat every other side. Empty after a draw. */
     default Optional<MatchEntry> winner(Match match) {

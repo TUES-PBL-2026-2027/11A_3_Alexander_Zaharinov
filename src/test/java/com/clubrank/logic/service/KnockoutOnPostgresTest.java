@@ -237,6 +237,7 @@ class KnockoutOnPostgresTest extends PostgresTest {
                 rows("SELECT * FROM match_entry ORDER BY match_id, participant_id"),
                 rows("SELECT * FROM appearance ORDER BY id"),
                 rows("SELECT * FROM fifa_stats ORDER BY appearance_id"),
+                rows("SELECT * FROM club_record ORDER BY id"),
                 ratingRows());
     }
 
