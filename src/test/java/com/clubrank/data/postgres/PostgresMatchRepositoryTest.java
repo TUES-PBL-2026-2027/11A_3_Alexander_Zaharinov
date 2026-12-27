@@ -37,7 +37,7 @@ class PostgresMatchRepositoryTest extends PostgresTest {
     void aResultIsReadBackAndCanBeReplaced() {
         Player ana = players.create("Ana", null, null);
         Player boris = players.create("Boris", null, null);
-        long cup = tournaments.create("Cup", Mode.FIFA_1V1, FormatType.KNOCKOUT, SeedingType.RANDOM,
+        long cup = tournaments.create("Cup", Mode.FIFA_1V1, FormatType.KNOCKOUT, SeedingType.RANDOM, null,
                 Instant.parse("2026-12-01T10:00:00Z"), List.of(ana.id(), boris.id())).id();
         matches.create(cup, Mode.FIFA_1V1, 1, 0, null, List.of(ana.id(), boris.id()));
 

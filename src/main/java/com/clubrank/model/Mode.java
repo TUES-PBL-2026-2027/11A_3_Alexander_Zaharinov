@@ -24,4 +24,9 @@ public enum Mode {
     public int sideSize() {
         return sideSize;
     }
+
+    // A CS2 side is a lasting team, so only the bigger FIFA modes need their sides formed.
+    public boolean needsSideForming() {
+        return game == GameType.FIFA && sideSize > 1;
+    }
 }

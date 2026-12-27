@@ -15,6 +15,7 @@ import com.clubrank.data.TournamentRepository;
 import com.clubrank.model.FormatType;
 import com.clubrank.model.Mode;
 import com.clubrank.model.SeedingType;
+import com.clubrank.model.SideFormingType;
 import com.clubrank.model.Tournament;
 
 @Repository
@@ -27,14 +28,14 @@ public class PostgresTournamentRepository implements TournamentRepository {
     }
 
     @Override
-    public Tournament create(String name, Mode mode, FormatType format, SeedingType seeding, Instant createdAt,
-            List<Long> participantIdsBySeed) {
+    public Tournament create(String name, Mode mode, FormatType format, SeedingType seeding,
+            SideFormingType sideForming, Instant createdAt, List<Long> participantIdsBySeed) {
         long id = jdbc.sql("""
-                        INSERT INTO tournament (name, game, mode, format, seeding, created_at)
-                        VALUES (?, ?, ?, ?, ?, ?) RETURNING id
+                        INSERT INTO tournament (name, game, mode, format, seeding, side_forming, created_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id
                         """)
                 .params(name, mode.game().name(), mode.name(), format.name(), seeding.name(),
-                        createdAt.atOffset(ZoneOffset.UTC))
+                        sideForming == null ? null : sideForming.name(), createdAt.atOffset(ZoneOffset.UTC))
                 .query(Long.class)
                 .single();
         for (int i = 0; i < participantIdsBySeed.size(); i++) {
@@ -42,12 +43,12 @@ public class PostgresTournamentRepository implements TournamentRepository {
                     .params(id, participantIdsBySeed.get(i), i + 1)
                     .update();
         }
-        return new Tournament(id, name, mode, format, seeding, createdAt);
+        return new Tournament(id, name, mode, format, seeding, sideForming, createdAt);
     }
 
     @Override
     public Optional<Tournament> findById(long id) {
-        return jdbc.sql("SELECT id, name, mode, format, seeding, created_at FROM tournament WHERE id = ?")
+        return jdbc.sql("SELECT id, name, mode, format, seeding, side_forming, created_at FROM tournament WHERE id = ?")
                 .param(id)
                 .query((row, number) -> toTournament(row))
                 .optional();
@@ -62,12 +63,14 @@ public class PostgresTournamentRepository implements TournamentRepository {
     }
 
     private Tournament toTournament(ResultSet row) throws SQLException {
+        String sideForming = row.getString("side_forming");
         return new Tournament(
                 row.getLong("id"),
                 row.getString("name"),
                 Mode.valueOf(row.getString("mode")),
                 FormatType.valueOf(row.getString("format")),
                 SeedingType.valueOf(row.getString("seeding")),
+                sideForming == null ? null : SideFormingType.valueOf(sideForming),
                 row.getObject("created_at", OffsetDateTime.class).toInstant());
     }
 }

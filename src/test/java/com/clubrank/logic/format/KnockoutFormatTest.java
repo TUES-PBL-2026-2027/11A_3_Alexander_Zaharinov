@@ -161,7 +161,7 @@ class KnockoutFormatTest {
 
     private static TournamentState state(int entries, List<Match> matches) {
         Tournament cup = new Tournament(1, "Cup", Mode.FIFA_1V1, FormatType.KNOCKOUT,
-                SeedingType.CLUB_RATING, Instant.EPOCH);
+                SeedingType.CLUB_RATING, null, Instant.EPOCH);
         return new TournamentState(cup, new FifaGame(), players(entries), matches);
     }
 

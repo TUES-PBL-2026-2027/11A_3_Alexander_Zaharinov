@@ -33,10 +33,9 @@ public class FifaGame extends TwoSidedGame {
         return GameType.FIFA;
     }
 
-    // Only 1v1 for now. The bigger modes need lineups, which come later.
     @Override
     public Set<Mode> modes() {
-        return Set.of(Mode.FIFA_1V1);
+        return Set.of(Mode.FIFA_1V1, Mode.FIFA_2V2, Mode.FIFA_3V3, Mode.FIFA_4V4);
     }
 
     @Override
@@ -44,7 +43,7 @@ public class FifaGame extends TwoSidedGame {
         return Set.of(FormatType.KNOCKOUT, FormatType.ROUND_ROBIN);
     }
 
-    // Only 1v1 so far, so every entrant is a single player.
+    // People sign up one by one. The sides of the bigger modes are formed from them afterwards.
     @Override
     public void checkEntrant(Mode mode, Participant entrant) {
         if (!(entrant instanceof Player)) {

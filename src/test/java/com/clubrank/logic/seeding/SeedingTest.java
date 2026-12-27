@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 
 import com.clubrank.data.RatingRepository;
 import com.clubrank.logic.errors.InvalidInputException;
+import com.clubrank.model.Lineup;
 import com.clubrank.model.Mode;
 import com.clubrank.model.Participant;
 import com.clubrank.model.Player;
@@ -50,6 +51,17 @@ class SeedingTest {
         List<Participant> entries = List.of(new Player(1, "Ana", 99, 70), new Player(2, "Boris", 50, 90));
 
         assertEquals(List.of(2L, 1L), ids(new ByInGameRating().seed(entries, Mode.F1_RACE)));
+    }
+
+    @Test
+    void aLineupCountsAsTheAverageOfItsKnownInGameRatings() {
+        List<Participant> entries = List.of(
+                new Lineup(10, List.of(player(1), player(2))),
+                new Lineup(11, List.of(new Player(3, "Cora", 70, null), new Player(4, "Dan", 80, null))),
+                new Lineup(12, List.of(new Player(5, "Eva", 90, null), player(6))));
+
+        // 90, then 75, then the side nothing is known about.
+        assertEquals(List.of(12L, 11L, 10L), ids(new ByInGameRating().seed(entries, Mode.FIFA_2V2)));
     }
 
     @Test

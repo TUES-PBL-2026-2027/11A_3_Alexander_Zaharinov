@@ -150,7 +150,7 @@ class ChampionshipFormatTest {
 
     private static TournamentState state(int drivers, Match... races) {
         Tournament tournament = new Tournament(1, "Season", Mode.F1_RACE, FormatType.CHAMPIONSHIP,
-                SeedingType.RANDOM, Instant.parse("2026-12-27T12:00:00Z"));
+                SeedingType.RANDOM, null, Instant.parse("2026-12-27T12:00:00Z"));
         return new TournamentState(tournament, new F1Game(null), drivers(drivers), List.of(races));
     }
 }

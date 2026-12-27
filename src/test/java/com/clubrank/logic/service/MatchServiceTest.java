@@ -72,7 +72,7 @@ class MatchServiceTest {
     // Built by hand, to choose exactly which listeners are in the list.
     @BeforeEach
     void createTheService() {
-        RuleBook rules = new RuleBook(List.of(new FifaGame()), List.of(new KnockoutFormat()), List.of());
+        RuleBook rules = new RuleBook(List.of(new FifaGame()), List.of(new KnockoutFormat()), List.of(), List.of());
         service = new MatchService(matches, tournaments, rules, List.of(ratings, progress),
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
@@ -157,7 +157,7 @@ class MatchServiceTest {
 
     private TournamentState state(Match match) {
         Tournament cup = new Tournament(1, "Cup", Mode.FIFA_1V1, FormatType.KNOCKOUT,
-                SeedingType.CLUB_RATING, EARLIER);
+                SeedingType.CLUB_RATING, null, EARLIER);
         return new TournamentState(cup, new FifaGame(), List.of(ana, boris), List.of(match));
     }
 

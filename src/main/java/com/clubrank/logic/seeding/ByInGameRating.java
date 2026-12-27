@@ -2,11 +2,14 @@ package com.clubrank.logic.seeding;
 
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
+import java.util.OptionalDouble;
 
 import org.springframework.stereotype.Component;
 
 import com.clubrank.logic.errors.InvalidInputException;
 import com.clubrank.model.GameType;
+import com.clubrank.model.Lineup;
 import com.clubrank.model.Mode;
 import com.clubrank.model.Participant;
 import com.clubrank.model.Player;
@@ -33,9 +36,14 @@ public class ByInGameRating implements SeedingStrategy {
                 .toList();
     }
 
-    // Every entrant of FIFA 1v1 and F1 is a single player.
-    private Integer rating(Participant entry, GameType game) {
-        Player player = (Player) entry;
-        return game == GameType.FIFA ? player.fifaRating() : player.f1Rating();
+    // A lineup counts as the average of those of its players who have a rating. Null when none has.
+    private Double rating(Participant entry, GameType game) {
+        List<Player> players = entry instanceof Lineup lineup ? lineup.players() : List.of((Player) entry);
+        OptionalDouble average = players.stream()
+                .map(player -> game == GameType.FIFA ? player.fifaRating() : player.f1Rating())
+                .filter(Objects::nonNull)
+                .mapToInt(Integer::intValue)
+                .average();
+        return average.isPresent() ? average.getAsDouble() : null;
     }
 }

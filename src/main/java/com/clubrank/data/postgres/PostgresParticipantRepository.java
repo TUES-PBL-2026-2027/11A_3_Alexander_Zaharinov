@@ -42,6 +42,19 @@ public class PostgresParticipantRepository implements ParticipantRepository {
         return found;
     }
 
+    @Override
+    public long createLineup(List<Long> playerIds) {
+        long id = jdbc.sql("INSERT INTO participant (type) VALUES ('LINEUP') RETURNING id")
+                .query(Long.class)
+                .single();
+        for (long playerId : playerIds) {
+            jdbc.sql("INSERT INTO lineup_player (lineup_id, player_id) VALUES (?, ?)")
+                    .params(id, playerId)
+                    .update();
+        }
+        return id;
+    }
+
     // A lineup has no table of its own, only its players.
     private List<Lineup> findLineups(Collection<Long> ids) {
         Map<Long, List<Player>> members = new LinkedHashMap<>();

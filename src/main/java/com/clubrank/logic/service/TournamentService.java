@@ -25,7 +25,9 @@ import com.clubrank.model.FormatType;
 import com.clubrank.model.Match;
 import com.clubrank.model.Mode;
 import com.clubrank.model.Participant;
+import com.clubrank.model.Player;
 import com.clubrank.model.SeedingType;
+import com.clubrank.model.SideFormingType;
 import com.clubrank.model.Track;
 import com.clubrank.model.Tournament;
 
@@ -52,20 +54,35 @@ public class TournamentService {
         this.clock = clock;
     }
 
-    /** For the formats without tracks. */
+    /** For entrants that are already sides: single players and teams, without tracks. */
     public Tournament create(String name, Mode mode, FormatType formatType, SeedingType seeding,
             List<Long> participantIds) {
-        return create(name, mode, formatType, seeding, participantIds, List.of());
+        return createTournament(name, mode, formatType, seeding, participantIds, List.of(), null);
     }
 
     /**
-     * Creates the tournament and its first matches.
+     * For FIFA 2v2, 3v3 and 4v4, where players sign up and the sides are formed for this tournament.
      *
-     * @param participantIds in the order of signing up
-     * @param trackIds one for each race of a championship, in calendar order
+     * @param playerIds in the order of signing up
+     */
+    public Tournament create(String name, Mode mode, FormatType formatType, SeedingType seeding,
+            List<Long> playerIds, SideFormingType sideForming) {
+        return createTournament(name, mode, formatType, seeding, playerIds, List.of(), sideForming);
+    }
+
+    /**
+     * For a championship.
+     *
+     * @param trackIds one for each race, in calendar order
      */
     public Tournament create(String name, Mode mode, FormatType formatType, SeedingType seeding,
             List<Long> participantIds, List<Long> trackIds) {
+        return createTournament(name, mode, formatType, seeding, participantIds, trackIds, null);
+    }
+
+    // Creates the tournament and its first matches.
+    private Tournament createTournament(String name, Mode mode, FormatType formatType, SeedingType seeding,
+            List<Long> participantIds, List<Long> trackIds, SideFormingType sideForming) {
         String clean = Names.clean(name, MAX_NAME);
         if (mode == null || formatType == null || seeding == null) {
             throw new InvalidInputException("A tournament needs a mode, a format and a seeding");
@@ -79,9 +96,18 @@ public class TournamentService {
         }
         TournamentFormat format = rules.format(formatType);
         checkTracks(format, trackIds);
-        List<Participant> entriesBySeed = rules.seeding(seeding).seed(findEntrants(participantIds, game, mode), mode);
+        if (mode.needsSideForming() != (sideForming != null)) {
+            throw new InvalidInputException(mode.needsSideForming()
+                    ? mode + " needs a way of forming the sides"
+                    : mode + " has no sides to form");
+        }
+        List<Participant> entries = findEntrants(participantIds, game, mode);
+        if (sideForming != null) {
+            entries = formSides(entries, mode, sideForming);
+        }
+        List<Participant> entriesBySeed = rules.seeding(seeding).seed(entries, mode);
 
-        Tournament tournament = tournaments.create(clean, mode, formatType, seeding,
+        Tournament tournament = tournaments.create(clean, mode, formatType, seeding, sideForming,
                 clock.instant().truncatedTo(ChronoUnit.MICROS),
                 entriesBySeed.stream().map(Participant::id).toList());
         for (Pairing pairing : format.createFirstRound(entriesBySeed, trackIds)) {
@@ -119,6 +145,22 @@ public class TournamentService {
         Map<Long, Participant> found = participants.findByIds(ids);
         return new TournamentState(tournament, rules.game(tournament.mode().game()),
                 ids.stream().map(found::get).toList(), matches.findByTournament(tournamentId));
+    }
+
+    // Turns the players into lineups, which then enter the tournament instead of them.
+    private List<Participant> formSides(List<Participant> entrants, Mode mode, SideFormingType sideForming) {
+        int size = mode.sideSize();
+        if (entrants.size() % size != 0 || entrants.size() < 2 * size) {
+            throw new InvalidInputException(
+                    mode + " needs a number of players that makes at least two sides of " + size);
+        }
+        // checkEntrant has made sure that they are all players.
+        List<Player> players = entrants.stream().map(Player.class::cast).toList();
+        List<Long> ids = rules.sideForming(sideForming).formSides(mode, players).stream()
+                .map(side -> participants.createLineup(side.stream().map(Player::id).toList()))
+                .toList();
+        Map<Long, Participant> lineups = participants.findByIds(ids);
+        return ids.stream().map(lineups::get).toList();
     }
 
     private void checkTracks(TournamentFormat format, List<Long> trackIds) {

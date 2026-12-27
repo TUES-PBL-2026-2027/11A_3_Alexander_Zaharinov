@@ -135,7 +135,7 @@ class RoundRobinFormatTest {
 
     private static TournamentState state(int entries, List<Match> matches) {
         Tournament tournament = new Tournament(1, "League", Mode.FIFA_1V1, FormatType.ROUND_ROBIN,
-                SeedingType.CLUB_RATING, PLAYED);
+                SeedingType.CLUB_RATING, null, PLAYED);
         return new TournamentState(tournament, new FifaGame(), players(entries), matches);
     }
 

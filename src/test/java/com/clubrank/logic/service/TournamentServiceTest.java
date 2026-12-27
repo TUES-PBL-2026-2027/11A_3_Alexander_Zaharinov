@@ -24,11 +24,13 @@ import com.clubrank.logic.errors.NotFoundException;
 import com.clubrank.logic.format.KnockoutFormat;
 import com.clubrank.logic.game.FifaGame;
 import com.clubrank.logic.seeding.ByInGameRating;
+import com.clubrank.logic.sides.FixedLineups;
 import com.clubrank.model.FormatType;
 import com.clubrank.model.GameType;
 import com.clubrank.model.Mode;
 import com.clubrank.model.Player;
 import com.clubrank.model.SeedingType;
+import com.clubrank.model.SideFormingType;
 import com.clubrank.model.Team;
 
 /** Only the refused cases. Creating a tournament that works is tested on the real database. */
@@ -54,7 +56,7 @@ class TournamentServiceTest {
     @BeforeEach
     void createTheService() {
         RuleBook rules = new RuleBook(List.of(new FifaGame()), List.of(new KnockoutFormat()),
-                List.of(new ByInGameRating()));
+                List.of(new ByInGameRating()), List.of(new FixedLineups()));
         service = new TournamentService(tournaments, matches, participants, tracks, rules, Clock.systemUTC());
     }
 
@@ -68,10 +70,34 @@ class TournamentServiceTest {
     @Test
     void modesThatAreNotBuiltYetAreRefused() {
         assertThrows(InvalidInputException.class,
-                () -> create(Mode.FIFA_2V2, FormatType.KNOCKOUT, List.of(1L, 2L)));
-        assertThrows(InvalidInputException.class,
                 () -> create(Mode.CS2_5V5, FormatType.KNOCKOUT, List.of(1L, 2L)));
         verifyNoInteractions(tournaments, matches);
+    }
+
+    @Test
+    void sideFormingIsRequiredForBiggerFifaSidesAndRefusedOtherwise() {
+        assertThrows(InvalidInputException.class,
+                () -> create(Mode.FIFA_2V2, FormatType.KNOCKOUT, List.of(1L, 2L, 3L, 4L)));
+        assertThrows(InvalidInputException.class, () -> service.create("Cup", Mode.FIFA_1V1, FormatType.KNOCKOUT,
+                SeedingType.IN_GAME_RATING, List.of(1L, 2L), SideFormingType.FIXED_LINEUPS));
+        verifyNoInteractions(tournaments, matches, participants);
+    }
+
+    @Test
+    void thePlayersMustMakeAtLeastTwoWholeSides() {
+        when(participants.findByIds(List.of(1L, 2L))).thenReturn(Map.of(1L, ana, 2L, player(2)));
+        when(participants.findByIds(List.of(1L, 2L, 3L)))
+                .thenReturn(Map.of(1L, ana, 2L, player(2), 3L, player(3)));
+
+        for (List<Long> ids : List.of(List.of(1L, 2L), List.of(1L, 2L, 3L))) {
+            assertThrows(InvalidInputException.class, () -> service.create("Cup", Mode.FIFA_2V2,
+                    FormatType.KNOCKOUT, SeedingType.IN_GAME_RATING, ids, SideFormingType.FIXED_LINEUPS));
+        }
+        verifyNoInteractions(tournaments, matches);
+    }
+
+    private static Player player(long id) {
+        return new Player(id, "P" + id, null, null);
     }
 
     @Test

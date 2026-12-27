@@ -33,7 +33,7 @@ class FifaGameTest {
     @Test
     void knowsItsTypeModesAndFormats() {
         assertEquals(GameType.FIFA, game.type());
-        assertEquals(Set.of(Mode.FIFA_1V1), game.modes());
+        assertEquals(Set.of(Mode.FIFA_1V1, Mode.FIFA_2V2, Mode.FIFA_3V3, Mode.FIFA_4V4), game.modes());
         assertEquals(Set.of(FormatType.KNOCKOUT, FormatType.ROUND_ROBIN), game.allowedFormats());
     }
 

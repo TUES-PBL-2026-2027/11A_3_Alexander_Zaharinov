@@ -16,6 +16,26 @@ import com.clubrank.model.RatingChange;
 
 class EloCalculatorTest {
 
+    @Test
+    void everyPlayerOfALineupGetsTheSameChangeFromTheAverage() {
+        com.clubrank.model.Lineup strong = new com.clubrank.model.Lineup(10,
+                List.of(new Player(1, "P1", null, null), new Player(2, "P2", null, null)));
+        com.clubrank.model.Lineup even = new com.clubrank.model.Lineup(11,
+                List.of(new Player(3, "P3", null, null), new Player(4, "P4", null, null)));
+        Match match = new Match(1, 1L, Mode.FIFA_2V2, 1, 0, null, java.time.Instant.EPOCH, List.of(
+                new MatchEntry(strong, 1, null, List.of()), new MatchEntry(even, 0, null, List.of())));
+        // The strong side averages 1100, although neither of its players is at 1100.
+        RatingTable ratings = new RatingTable(java.util.Map.of(1L, 1150.0, 2L, 1050.0));
+
+        List<String> changes = new EloCalculator().calculate(match, new com.clubrank.logic.game.FifaGame(), ratings)
+                .stream()
+                .map(change -> change.participantId() + " "
+                        + Math.round((change.ratingAfter() - change.ratingBefore()) * 100) / 100.0)
+                .toList();
+
+        assertEquals(List.of("1 11.52", "2 11.52", "3 -11.52", "4 -11.52"), changes);
+    }
+
     private final EloCalculator elo = new EloCalculator();
 
     private final Player ana = new Player(1, "Ana", null, null);
