@@ -17,6 +17,7 @@ import org.springframework.stereotype.Repository;
 import com.clubrank.data.MatchRepository;
 import com.clubrank.data.ParticipantRepository;
 import com.clubrank.model.Appearance;
+import com.clubrank.model.Cs2Stats;
 import com.clubrank.model.FifaStats;
 import com.clubrank.model.Match;
 import com.clubrank.model.MatchEntry;
@@ -115,14 +116,28 @@ public class PostgresMatchRepository implements MatchRepository {
                 .params(matchId, participantId, appearance.playerId())
                 .query(Long.class)
                 .single();
-        // FifaStats is the only kind for now. No stats means no row.
-        if (appearance.stats() instanceof FifaStats stats) {
-            jdbc.sql("""
+        saveStats(id, appearance.stats());
+    }
+
+    // Each game has its own table. The compiler checks that no kind of stats is forgotten here.
+    private void saveStats(long appearanceId, PlayerStats written) {
+        switch (written) {
+            case FifaStats stats -> jdbc.sql("""
                             INSERT INTO fifa_stats (appearance_id, goals, assists, shots, match_rating)
                             VALUES (?, ?, ?, ?, ?)
                             """)
-                    .params(id, stats.goals(), stats.assists(), stats.shots(), stats.matchRating())
+                    .params(appearanceId, stats.goals(), stats.assists(), stats.shots(), stats.matchRating())
                     .update();
+            case Cs2Stats stats -> jdbc.sql("""
+                            INSERT INTO cs2_stats (appearance_id, kills, deaths, assists, adr, headshot_pct, mvps)
+                            VALUES (?, ?, ?, ?, ?, ?, ?)
+                            """)
+                    .params(appearanceId, stats.kills(), stats.deaths(), stats.assists(), stats.adr(),
+                            stats.headshotPct(), stats.mvps())
+                    .update();
+            case null -> {
+                // Nobody wrote the stats down, so there is no row.
+            }
         }
     }
 
@@ -192,9 +207,11 @@ public class PostgresMatchRepository implements MatchRepository {
         Map<Side, List<Appearance>> appearances = new HashMap<>();
         jdbc.sql("""
                         SELECT a.match_id, a.participant_id, a.player_id,
-                               f.goals, f.assists, f.shots, f.match_rating
+                               f.goals, f.assists AS fifa_assists, f.shots, f.match_rating,
+                               c.kills, c.deaths, c.assists AS cs2_assists, c.adr, c.headshot_pct, c.mvps
                         FROM appearance a
                         LEFT JOIN fifa_stats f ON f.appearance_id = a.id
+                        LEFT JOIN cs2_stats c ON c.appearance_id = a.id
                         WHERE a.match_id IN (:ids)
                         ORDER BY a.id
                         """)
@@ -207,13 +224,17 @@ public class PostgresMatchRepository implements MatchRepository {
         return appearances;
     }
 
-    // The LEFT JOIN gives nulls when nobody wrote the stats down.
+    // The LEFT JOINs give nulls for the other game, and for both when nobody wrote the stats down.
     private PlayerStats toStats(ResultSet row) throws SQLException {
-        if (row.getObject("goals") == null) {
-            return null;
+        if (row.getObject("goals") != null) {
+            BigDecimal rating = row.getBigDecimal("match_rating");
+            return new FifaStats(row.getInt("goals"), row.getInt("fifa_assists"), row.getInt("shots"),
+                    rating == null ? null : rating.doubleValue());
         }
-        BigDecimal rating = row.getBigDecimal("match_rating");
-        return new FifaStats(row.getInt("goals"), row.getInt("assists"), row.getInt("shots"),
-                rating == null ? null : rating.doubleValue());
+        if (row.getObject("kills") != null) {
+            return new Cs2Stats(row.getInt("kills"), row.getInt("deaths"), row.getInt("cs2_assists"),
+                    row.getDouble("adr"), row.getDouble("headshot_pct"), row.getInt("mvps"));
+        }
+        return null;
     }
 }

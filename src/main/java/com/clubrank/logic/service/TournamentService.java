@@ -21,11 +21,13 @@ import com.clubrank.logic.format.TournamentFormat;
 import com.clubrank.logic.format.TournamentState;
 import com.clubrank.logic.game.Game;
 import com.clubrank.model.FormatType;
+import com.clubrank.model.GameType;
 import com.clubrank.model.Match;
 import com.clubrank.model.Mode;
 import com.clubrank.model.Participant;
 import com.clubrank.model.Player;
 import com.clubrank.model.SeedingType;
+import com.clubrank.model.Team;
 import com.clubrank.model.Tournament;
 
 @Service
@@ -68,7 +70,7 @@ public class TournamentService {
             throw new InvalidInputException(game.type() + " does not allow " + formatType);
         }
         TournamentFormat format = rules.format(formatType);
-        List<Participant> entriesBySeed = rules.seeding(seeding).seed(findEntrants(participantIds), mode);
+        List<Participant> entriesBySeed = rules.seeding(seeding).seed(findEntrants(participantIds, mode), mode);
 
         Tournament tournament = tournaments.create(clean, mode, formatType, seeding,
                 clock.instant().truncatedTo(ChronoUnit.MICROS),
@@ -104,8 +106,7 @@ public class TournamentService {
                 ids.stream().map(found::get).toList(), matches.findByTournament(tournamentId));
     }
 
-    // Only FIFA 1v1 can be played so far, so every entrant has to be a single player.
-    private List<Participant> findEntrants(List<Long> ids) {
+    private List<Participant> findEntrants(List<Long> ids, Mode mode) {
         if (ids == null || ids.size() < 2) {
             throw new InvalidInputException("A tournament needs at least 2 entrants");
         }
@@ -119,10 +120,22 @@ public class TournamentService {
             if (entrant == null) {
                 throw new NotFoundException("There is no participant with id " + id);
             }
-            if (!(entrant instanceof Player)) {
-                throw new InvalidInputException("Only players can enter FIFA 1v1");
-            }
+            checkEntrant(entrant, mode);
             return entrant;
         }).toList();
+    }
+
+    // CS2 is played by teams. FIFA 1v1, the only FIFA mode so far, by single players.
+    private void checkEntrant(Participant entrant, Mode mode) {
+        if (mode == Mode.CS2_5V5) {
+            if (!(entrant instanceof Team team) || team.game() != GameType.CS2) {
+                throw new InvalidInputException("Only CS2 teams can enter a CS2 tournament");
+            }
+            if (team.players().size() < mode.sideSize()) {
+                throw new InvalidInputException(team.name() + " needs at least 5 players to enter");
+            }
+        } else if (!(entrant instanceof Player)) {
+            throw new InvalidInputException("Only players can enter " + mode);
+        }
     }
 }

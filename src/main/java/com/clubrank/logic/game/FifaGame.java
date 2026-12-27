@@ -2,10 +2,7 @@ package com.clubrank.logic.game;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
-import java.util.OptionalDouble;
 import java.util.Set;
-import java.util.function.ToIntFunction;
 
 import org.springframework.stereotype.Component;
 
@@ -18,17 +15,16 @@ import com.clubrank.model.GameType;
 import com.clubrank.model.Match;
 import com.clubrank.model.MatchEntry;
 import com.clubrank.model.Mode;
-import com.clubrank.model.PlayerStats;
 import com.clubrank.model.RecordType;
 
 @Component
 public class FifaGame extends TwoSidedGame {
 
     private static final List<StatType> STATS = List.of(
-            new StatType("goals", false, stats -> total(stats, FifaStats::goals)),
-            new StatType("assists", false, stats -> total(stats, FifaStats::assists)),
-            new StatType("shots", false, stats -> total(stats, FifaStats::shots)),
-            new StatType("average match rating", false, FifaGame::averageRating));
+            StatType.total("goals", FifaStats.class, FifaStats::goals),
+            StatType.total("assists", FifaStats.class, FifaStats::assists),
+            StatType.total("shots", FifaStats.class, FifaStats::shots),
+            StatType.average("average match rating", FifaStats.class, FifaStats::matchRating));
 
     @Override
     public GameType type() {
@@ -103,23 +99,6 @@ public class FifaGame extends TwoSidedGame {
         return new ClubRecord(type, match.mode(), null, playerId, match.id(), value);
     }
 
-    private static OptionalDouble total(List<PlayerStats> stats, ToIntFunction<FifaStats> value) {
-        return OptionalDouble.of(stats.stream().mapToInt(one -> value.applyAsInt((FifaStats) one)).sum());
-    }
-
-    // Matches without a rating are left out instead of counting as 0.
-    private static OptionalDouble averageRating(List<PlayerStats> stats) {
-        OptionalDouble average = stats.stream()
-                .map(one -> ((FifaStats) one).matchRating())
-                .filter(Objects::nonNull)
-                .mapToDouble(Double::doubleValue)
-                .average();
-        // Rounded, so that two equal averages do not differ in the last digit and get different ranks.
-        return average.isPresent()
-                ? OptionalDouble.of(Math.round(average.getAsDouble() * 100) / 100.0)
-                : average;
-    }
-
     private void checkPenalties(MatchEntry first, MatchEntry second, boolean needsWinner) {
         // equals, because == on two Integer objects does not compare the numbers.
         if (!needsWinner || !first.score().equals(second.score())) {
@@ -152,7 +131,9 @@ public class FifaGame extends TwoSidedGame {
             if (appearance.stats() == null) {
                 continue;
             }
-            FifaStats stats = (FifaStats) appearance.stats();
+            if (!(appearance.stats() instanceof FifaStats stats)) {
+                throw new InvalidInputException("A FIFA match takes FIFA stats");
+            }
             if (stats.goals() < 0 || stats.assists() < 0 || stats.shots() < 0) {
                 throw new InvalidInputException("Goals, assists and shots cannot be negative");
             }
