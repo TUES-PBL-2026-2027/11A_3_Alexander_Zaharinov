@@ -371,3 +371,63 @@ erDiagram
 
 A participant's current rating is `rating_after` from their latest match in that game and mode.
 With no matches it is **1000**.
+
+---
+
+## 6. Database and business logic (this phase)
+
+This phase has the PostgreSQL database and all the rules for FIFA, CS2 and F1. There is no REST API and no
+website yet: everything is done through the services.
+
+### Running it
+
+You need Java 21 and Docker Desktop, with Docker running. Maven does not have to be installed, because the
+project brings its own (`./mvnw`, or `mvnw.cmd` on Windows).
+
+| What | Command |
+|------|---------|
+| Start the database | `docker compose up -d` |
+| Start the application | `./mvnw spring-boot:run` |
+| Run the tests | `./mvnw test` |
+
+The application creates the tables on an empty database and then stops by itself, because there is no web
+server yet. The database uses port 5432, so no other PostgreSQL may be using it. The tests start their own
+temporary database and do not touch this one.
+
+### Packages
+
+Everything is under `com.clubrank`. The logic uses the `data` interfaces and never `data.postgres`.
+
+| Package | Contents |
+|---------|----------|
+| `model` | Records and enums without Spring: `Player`, `Team`, `Match`... |
+| `data` | Repository interfaces |
+| `data.postgres` | Their PostgreSQL versions. The only place with SQL |
+| `logic` | `RuleBook`, which finds the right game and strategy |
+| `logic.game` | `FifaGame`, `Cs2Game`, `F1Game` |
+| `logic.format` | `KnockoutFormat`, `RoundRobinFormat`, `ChampionshipFormat` |
+| `logic.seeding`, `logic.sides` | Seeding and side-forming strategies |
+| `logic.rating`, `logic.records`, `logic.stats` | Elo, records, leaderboards and profiles |
+| `logic.events` | The listeners: `RatingUpdater`, `RecordTracker`, `TournamentProgressor` |
+| `logic.service` | The services for players, teams, tracks, tournaments and matches |
+| `logic.errors` | `InvalidInputException`, `NotFoundException`, `ConflictException` |
+
+### Decisions the design left open
+
+| Question | Choice |
+|----------|--------|
+| Elo K factor | 32 |
+| K in an F1 race | 32 / (drivers - 1) per duel, so a race moves a rating about as much as one match |
+| A FIFA knockout won on penalties | Counts as a full win for Elo, streaks and head-to-head |
+| CS2 round-robin points | 3 for a win, like FIFA |
+| Equal round-robin points | Goal/round difference, then goals/rounds scored, then a shared rank |
+| Equal F1 points | More wins, then more 2nd places, and so on |
+| F1 driver who did not finish | Placed after all finishers, no position points, still counted in the Elo duels |
+| F1 fastest lap point | Always given. With equal laps, to the driver who finished higher |
+| Equalling a record | The first holder keeps it. Players who reach it in the same match share it |
+| K/D with 0 deaths | Counts as 1 death |
+| Positions gained by a driver who did not finish | Counts as 0 and cannot set a record |
+| A race in which every driver retires | Has no winner, so profiles show it as a draw |
+| In-game seeding of a FIFA lineup | Average of the known ratings. A side without any goes last |
+| Statistics of a team profile | Those of all its players added together |
+| Friendlies | A race needs a track, FIFA and CS2 have none. A 2v2+ side is made from the players listed |

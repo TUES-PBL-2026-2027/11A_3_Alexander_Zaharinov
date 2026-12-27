@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -137,6 +138,14 @@ public class StatsService {
             own.addAll(statsOf(side.get(), participantId));
         }
 
+        // Friendlies are shown in the list, but count for nothing above.
+        List<Match> history = Stream.concat(
+                        played.stream(),
+                        matches.findFriendlies(mode).stream()
+                                .filter(match -> sideOf(game, match, participantId).isPresent()))
+                .sorted(Comparator.comparing(Match::playedAt).thenComparingLong(Match::id))
+                .toList();
+
         Map<String, Double> stats = new LinkedHashMap<>();
         for (StatType type : game.statTypes()) {
             type.of(own).ifPresent(value -> stats.put(type.name(), value));
@@ -145,7 +154,7 @@ public class StatsService {
                 .filter(record -> record.participantId() == participantId)
                 .toList();
         return new Profile(participant, ratings.history(participantId, mode), wins, draws, losses, stats, held,
-                played);
+                history);
     }
 
     private Participant find(long id) {

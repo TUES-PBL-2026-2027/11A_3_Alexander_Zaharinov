@@ -45,6 +45,11 @@ public interface Game {
 
     List<StatType> statTypes();
 
+    /** True when a match is driven on a track. */
+    default boolean needsTrack() {
+        return false;
+    }
+
     /** Throws InvalidInputException if this participant cannot enter a tournament of the mode. */
     void checkEntrant(Mode mode, Participant entrant);
 

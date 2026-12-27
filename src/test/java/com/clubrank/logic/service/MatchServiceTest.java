@@ -21,6 +21,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.clubrank.data.MatchRepository;
+import com.clubrank.data.ParticipantRepository;
+import com.clubrank.data.TrackRepository;
 import com.clubrank.logic.RuleBook;
 import com.clubrank.logic.errors.ConflictException;
 import com.clubrank.logic.errors.InvalidInputException;
@@ -49,6 +51,12 @@ class MatchServiceTest {
     private MatchRepository matches;
 
     @Mock
+    private ParticipantRepository participants;
+
+    @Mock
+    private TrackRepository tracks;
+
+    @Mock
     private TournamentService tournaments;
 
     @Mock
@@ -73,8 +81,23 @@ class MatchServiceTest {
     @BeforeEach
     void createTheService() {
         RuleBook rules = new RuleBook(List.of(new FifaGame()), List.of(new KnockoutFormat()), List.of(), List.of());
-        service = new MatchService(matches, tournaments, rules, List.of(ratings, progress),
+        service = new MatchService(matches, tournaments, participants, tracks, rules, List.of(ratings, progress),
                 Clock.fixed(NOW, ZoneOffset.UTC));
+    }
+
+    @Test
+    void noListenerHearsAboutAFriendly() {
+        when(participants.findByIds(List.of(ana.id(), boris.id())))
+                .thenReturn(java.util.Map.of(ana.id(), ana, boris.id(), boris));
+        List<SideResult> sides = List.of(
+                new SideResult(ana.id(), 1, null, List.of(new Appearance(ana.id(), null))),
+                new SideResult(boris.id(), 0, null, List.of(new Appearance(boris.id(), null))));
+
+        Match friendly = service.logFriendly(Mode.FIFA_1V1, null, sides);
+        when(matches.findById(friendly.id())).thenReturn(Optional.of(friendly));
+        service.correctResult(friendly.id(), sides);
+
+        verifyNoInteractions(ratings, progress, tournaments);
     }
 
     @Test

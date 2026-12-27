@@ -53,6 +53,17 @@ public class PostgresMatchRepository implements MatchRepository {
         insertEntries(id, participantIds);
     }
 
+    // No tournament means friendly, and then there is no round or slot either.
+    @Override
+    public long createFriendly(Mode mode, Long trackId, List<Long> participantIds) {
+        long id = jdbc.sql("INSERT INTO match (game, mode, track_id) VALUES (?, ?, ?) RETURNING id")
+                .params(mode.game().name(), mode.name(), trackId)
+                .query(Long.class)
+                .single();
+        insertEntries(id, participantIds);
+        return id;
+    }
+
     @Override
     public Optional<Match> findById(long id) {
         return load(jdbc.sql(SELECT + "WHERE id = ?").param(id)).stream().findFirst();
@@ -68,6 +79,15 @@ public class PostgresMatchRepository implements MatchRepository {
     public List<Match> findPlayed(Mode mode) {
         return load(jdbc.sql(SELECT + """
                         WHERE mode = ? AND tournament_id IS NOT NULL AND played_at IS NOT NULL
+                        ORDER BY played_at, id
+                        """)
+                .param(mode.name()));
+    }
+
+    @Override
+    public List<Match> findFriendlies(Mode mode) {
+        return load(jdbc.sql(SELECT + """
+                        WHERE mode = ? AND tournament_id IS NULL AND played_at IS NOT NULL
                         ORDER BY played_at, id
                         """)
                 .param(mode.name()));

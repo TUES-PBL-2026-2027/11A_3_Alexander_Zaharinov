@@ -67,6 +67,11 @@ public class F1Game implements Game {
         return Set.of(FormatType.CHAMPIONSHIP);
     }
 
+    @Override
+    public boolean needsTrack() {
+        return true;
+    }
+
     // A driver may have no team. A team that a driver enters with needs a second driver.
     @Override
     public void checkEntrant(Mode mode, Participant entrant) {
