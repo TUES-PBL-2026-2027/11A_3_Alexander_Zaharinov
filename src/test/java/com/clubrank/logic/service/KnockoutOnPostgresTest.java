@@ -169,8 +169,10 @@ class KnockoutOnPostgresTest extends PostgresTest {
         return ids;
     }
 
+    // Nobody here has an in-game rating, so the seeds stay in the order of signing up. These tests name
+    // matches by their place in the bracket, which the club rating would change after the first results.
     private Tournament knockout(List<Long> ids) {
-        return tournaments.create("Cup", Mode.FIFA_1V1, FormatType.KNOCKOUT, SeedingType.CLUB_RATING, ids);
+        return tournaments.create("Cup", Mode.FIFA_1V1, FormatType.KNOCKOUT, SeedingType.IN_GAME_RATING, ids);
     }
 
     private Match match(Tournament cup, int round, int slot) {

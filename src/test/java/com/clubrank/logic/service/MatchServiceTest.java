@@ -72,7 +72,7 @@ class MatchServiceTest {
     // Built by hand, to choose exactly which listeners are in the list.
     @BeforeEach
     void createTheService() {
-        RuleBook rules = new RuleBook(List.of(new FifaGame()), List.of(new KnockoutFormat()));
+        RuleBook rules = new RuleBook(List.of(new FifaGame()), List.of(new KnockoutFormat()), List.of());
         service = new MatchService(matches, tournaments, rules, List.of(ratings, progress),
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }

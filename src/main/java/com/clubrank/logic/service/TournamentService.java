@@ -50,8 +50,9 @@ public class TournamentService {
     }
 
     /**
-     * Creates the tournament and its first matches. For now the seeds follow the order of the ids,
-     * which is the order of signing up. The chosen seeding is saved, but not used yet.
+     * Creates the tournament and its first matches.
+     *
+     * @param participantIds in the order of signing up
      */
     public Tournament create(String name, Mode mode, FormatType formatType, SeedingType seeding,
             List<Long> participantIds) {
@@ -67,11 +68,12 @@ public class TournamentService {
             throw new InvalidInputException(game.type() + " does not allow " + formatType);
         }
         TournamentFormat format = rules.format(formatType);
-        List<Participant> entries = findEntrants(participantIds);
+        List<Participant> entriesBySeed = rules.seeding(seeding).seed(findEntrants(participantIds), mode);
 
         Tournament tournament = tournaments.create(clean, mode, formatType, seeding,
-                clock.instant().truncatedTo(ChronoUnit.MICROS), participantIds);
-        for (Pairing pairing : format.createFirstRound(entries, List.of())) {
+                clock.instant().truncatedTo(ChronoUnit.MICROS),
+                entriesBySeed.stream().map(Participant::id).toList());
+        for (Pairing pairing : format.createFirstRound(entriesBySeed, List.of())) {
             matches.create(tournament.id(), mode, pairing.round(), pairing.slot(), pairing.trackId(),
                     pairing.participants().stream().map(Participant::id).toList());
         }

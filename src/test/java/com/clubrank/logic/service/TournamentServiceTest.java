@@ -22,6 +22,7 @@ import com.clubrank.logic.errors.InvalidInputException;
 import com.clubrank.logic.errors.NotFoundException;
 import com.clubrank.logic.format.KnockoutFormat;
 import com.clubrank.logic.game.FifaGame;
+import com.clubrank.logic.seeding.ByInGameRating;
 import com.clubrank.model.FormatType;
 import com.clubrank.model.GameType;
 import com.clubrank.model.Mode;
@@ -48,7 +49,8 @@ class TournamentServiceTest {
 
     @BeforeEach
     void createTheService() {
-        RuleBook rules = new RuleBook(List.of(new FifaGame()), List.of(new KnockoutFormat()));
+        RuleBook rules = new RuleBook(List.of(new FifaGame()), List.of(new KnockoutFormat()),
+                List.of(new ByInGameRating()));
         service = new TournamentService(tournaments, matches, participants, rules, Clock.systemUTC());
     }
 
@@ -97,6 +99,6 @@ class TournamentServiceTest {
     }
 
     private void create(Mode mode, FormatType format, List<Long> ids) {
-        service.create("Cup", mode, format, SeedingType.CLUB_RATING, ids);
+        service.create("Cup", mode, format, SeedingType.IN_GAME_RATING, ids);
     }
 }
