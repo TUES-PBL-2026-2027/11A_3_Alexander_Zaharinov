@@ -1,0 +1,7 @@
+spring:
+  application:
+    name: clubrank
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/clubrank}
+    username: ${DB_USER:clubrank}
+    password: ${DB_PASSWORD:clubrank}
