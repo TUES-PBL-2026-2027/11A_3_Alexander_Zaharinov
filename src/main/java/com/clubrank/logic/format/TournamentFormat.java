@@ -2,6 +2,7 @@ package com.clubrank.logic.format;
 
 import java.util.List;
 
+import com.clubrank.logic.errors.InvalidInputException;
 import com.clubrank.model.FormatType;
 import com.clubrank.model.Match;
 import com.clubrank.model.Participant;
@@ -16,6 +17,13 @@ public interface TournamentFormat {
 
     /** True when a match cannot end in a draw. */
     boolean needsWinner();
+
+    /** Throws InvalidInputException if these tracks do not fit the format. */
+    default void checkTracks(List<Long> trackIds) {
+        if (!trackIds.isEmpty()) {
+            throw new InvalidInputException(type() + " has no tracks");
+        }
+    }
 
     /** The track ids are only used by formats with races. */
     List<Pairing> createFirstRound(List<Participant> entriesBySeed, List<Long> trackIds);
@@ -36,4 +44,9 @@ public interface TournamentFormat {
     }
 
     List<Standing> standings(TournamentState state);
+
+    /** The standings of the teams, for formats that have them. */
+    default List<Standing> teamStandings(TournamentState state) {
+        return List.of();
+    }
 }

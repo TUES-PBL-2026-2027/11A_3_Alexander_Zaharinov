@@ -10,7 +10,9 @@ import com.clubrank.model.GameType;
 import com.clubrank.model.Match;
 import com.clubrank.model.MatchEntry;
 import com.clubrank.model.Mode;
+import com.clubrank.model.Participant;
 import com.clubrank.model.RecordType;
+import com.clubrank.model.SideResult;
 
 /** The rules of one game. */
 public interface Game {
@@ -43,10 +45,24 @@ public interface Game {
 
     List<StatType> statTypes();
 
+    /** Throws InvalidInputException if this participant cannot enter a tournament of the mode. */
+    void checkEntrant(Mode mode, Participant entrant);
+
+    /** Fills in what the organizer may leave out. Called before the result is checked. */
+    default List<SideResult> completeResult(Match before, List<SideResult> result) {
+        return result;
+    }
+
+    /** The sides that took part. Only in a race can somebody be entered and not turn up. */
+    default List<MatchEntry> sidesThatPlayed(Match match) {
+        return match.entries();
+    }
+
     /** The side that beat every other side. Empty after a draw. */
     default Optional<MatchEntry> winner(Match match) {
-        return match.entries().stream()
-                .filter(side -> match.entries().stream()
+        List<MatchEntry> sides = sidesThatPlayed(match);
+        return sides.stream()
+                .filter(side -> sides.stream()
                         .allMatch(other -> other == side || duel(side, other) == 1))
                 .findFirst();
     }

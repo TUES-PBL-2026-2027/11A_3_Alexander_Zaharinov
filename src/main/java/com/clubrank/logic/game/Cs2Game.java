@@ -18,6 +18,7 @@ import com.clubrank.model.GameType;
 import com.clubrank.model.Match;
 import com.clubrank.model.MatchEntry;
 import com.clubrank.model.Mode;
+import com.clubrank.model.Participant;
 import com.clubrank.model.PlayerStats;
 import com.clubrank.model.RecordType;
 import com.clubrank.model.Team;
@@ -48,6 +49,16 @@ public class Cs2Game extends TwoSidedGame {
     @Override
     public Set<FormatType> allowedFormats() {
         return Set.of(FormatType.KNOCKOUT, FormatType.ROUND_ROBIN);
+    }
+
+    @Override
+    public void checkEntrant(Mode mode, Participant entrant) {
+        if (!(entrant instanceof Team team) || team.game() != GameType.CS2) {
+            throw new InvalidInputException("Only CS2 teams can enter a CS2 tournament");
+        }
+        if (team.players().size() < mode.sideSize()) {
+            throw new InvalidInputException(team.name() + " needs at least 5 players to enter");
+        }
     }
 
     // needsWinner makes no difference here: a CS2 match never ends in a draw.

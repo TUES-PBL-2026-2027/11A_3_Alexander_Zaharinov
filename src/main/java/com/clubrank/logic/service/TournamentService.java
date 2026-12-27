@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.clubrank.data.MatchRepository;
 import com.clubrank.data.ParticipantRepository;
 import com.clubrank.data.TournamentRepository;
+import com.clubrank.data.TrackRepository;
 import com.clubrank.logic.RuleBook;
 import com.clubrank.logic.errors.InvalidInputException;
 import com.clubrank.logic.errors.NotFoundException;
@@ -21,13 +22,11 @@ import com.clubrank.logic.format.TournamentFormat;
 import com.clubrank.logic.format.TournamentState;
 import com.clubrank.logic.game.Game;
 import com.clubrank.model.FormatType;
-import com.clubrank.model.GameType;
 import com.clubrank.model.Match;
 import com.clubrank.model.Mode;
 import com.clubrank.model.Participant;
-import com.clubrank.model.Player;
 import com.clubrank.model.SeedingType;
-import com.clubrank.model.Team;
+import com.clubrank.model.Track;
 import com.clubrank.model.Tournament;
 
 @Service
@@ -39,11 +38,13 @@ public class TournamentService {
     private final TournamentRepository tournaments;
     private final MatchRepository matches;
     private final ParticipantRepository participants;
+    private final TrackRepository tracks;
     private final RuleBook rules;
     private final Clock clock;
 
     public TournamentService(TournamentRepository tournaments, MatchRepository matches,
-            ParticipantRepository participants, RuleBook rules, Clock clock) {
+            ParticipantRepository participants, TrackRepository tracks, RuleBook rules, Clock clock) {
+        this.tracks = tracks;
         this.tournaments = tournaments;
         this.matches = matches;
         this.participants = participants;
@@ -51,13 +52,20 @@ public class TournamentService {
         this.clock = clock;
     }
 
+    /** For the formats without tracks. */
+    public Tournament create(String name, Mode mode, FormatType formatType, SeedingType seeding,
+            List<Long> participantIds) {
+        return create(name, mode, formatType, seeding, participantIds, List.of());
+    }
+
     /**
      * Creates the tournament and its first matches.
      *
      * @param participantIds in the order of signing up
+     * @param trackIds one for each race of a championship, in calendar order
      */
     public Tournament create(String name, Mode mode, FormatType formatType, SeedingType seeding,
-            List<Long> participantIds) {
+            List<Long> participantIds, List<Long> trackIds) {
         String clean = Names.clean(name, MAX_NAME);
         if (mode == null || formatType == null || seeding == null) {
             throw new InvalidInputException("A tournament needs a mode, a format and a seeding");
@@ -70,12 +78,13 @@ public class TournamentService {
             throw new InvalidInputException(game.type() + " does not allow " + formatType);
         }
         TournamentFormat format = rules.format(formatType);
-        List<Participant> entriesBySeed = rules.seeding(seeding).seed(findEntrants(participantIds, mode), mode);
+        checkTracks(format, trackIds);
+        List<Participant> entriesBySeed = rules.seeding(seeding).seed(findEntrants(participantIds, game, mode), mode);
 
         Tournament tournament = tournaments.create(clean, mode, formatType, seeding,
                 clock.instant().truncatedTo(ChronoUnit.MICROS),
                 entriesBySeed.stream().map(Participant::id).toList());
-        for (Pairing pairing : format.createFirstRound(entriesBySeed, List.of())) {
+        for (Pairing pairing : format.createFirstRound(entriesBySeed, trackIds)) {
             matches.create(tournament.id(), mode, pairing.round(), pairing.slot(), pairing.trackId(),
                     pairing.participants().stream().map(Participant::id).toList());
         }
@@ -97,6 +106,12 @@ public class TournamentService {
         return rules.format(state.tournament().format()).standings(state);
     }
 
+    /** The constructors' standings of a championship. Empty for other formats. */
+    public List<Standing> teamStandings(long tournamentId) {
+        TournamentState state = state(tournamentId);
+        return rules.format(state.tournament().format()).teamStandings(state);
+    }
+
     /** The tournament as it is saved now, in the shape a format works with. */
     public TournamentState state(long tournamentId) {
         Tournament tournament = get(tournamentId);
@@ -106,7 +121,20 @@ public class TournamentService {
                 ids.stream().map(found::get).toList(), matches.findByTournament(tournamentId));
     }
 
-    private List<Participant> findEntrants(List<Long> ids, Mode mode) {
+    private void checkTracks(TournamentFormat format, List<Long> trackIds) {
+        format.checkTracks(trackIds);
+        if (trackIds.isEmpty()) {
+            return;
+        }
+        List<Long> known = tracks.findAll().stream().map(Track::id).toList();
+        for (Long id : trackIds) {
+            if (!known.contains(id)) {
+                throw new NotFoundException("There is no track with id " + id);
+            }
+        }
+    }
+
+    private List<Participant> findEntrants(List<Long> ids, Game game, Mode mode) {
         if (ids == null || ids.size() < 2) {
             throw new InvalidInputException("A tournament needs at least 2 entrants");
         }
@@ -120,22 +148,8 @@ public class TournamentService {
             if (entrant == null) {
                 throw new NotFoundException("There is no participant with id " + id);
             }
-            checkEntrant(entrant, mode);
+            game.checkEntrant(mode, entrant);
             return entrant;
         }).toList();
-    }
-
-    // CS2 is played by teams. FIFA 1v1, the only FIFA mode so far, by single players.
-    private void checkEntrant(Participant entrant, Mode mode) {
-        if (mode == Mode.CS2_5V5) {
-            if (!(entrant instanceof Team team) || team.game() != GameType.CS2) {
-                throw new InvalidInputException("Only CS2 teams can enter a CS2 tournament");
-            }
-            if (team.players().size() < mode.sideSize()) {
-                throw new InvalidInputException(team.name() + " needs at least 5 players to enter");
-            }
-        } else if (!(entrant instanceof Player)) {
-            throw new InvalidInputException("Only players can enter " + mode);
-        }
     }
 }

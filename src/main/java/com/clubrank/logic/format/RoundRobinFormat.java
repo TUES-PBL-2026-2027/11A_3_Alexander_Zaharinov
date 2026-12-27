@@ -72,7 +72,7 @@ public class RoundRobinFormat implements TournamentFormat {
         for (int i = 0; i < table.size(); i++) {
             boolean sharesRank = i > 0 && BEST_FIRST.compare(table.get(i - 1), table.get(i)) == 0;
             standings.add(new Standing(sharesRank ? standings.get(i - 1).rank() : i + 1,
-                    table.get(i).participant()));
+                    table.get(i).participant(), table.get(i).points()));
         }
         return standings;
     }

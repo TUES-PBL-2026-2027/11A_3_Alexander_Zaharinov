@@ -87,7 +87,7 @@ public class KnockoutFormat implements TournamentFormat {
         for (int i = 0; i < ordered.size(); i++) {
             Participant entry = ordered.get(i);
             boolean sharesRank = i > 0 && lostIn(state, ordered.get(i - 1)) == lostIn(state, entry);
-            standings.add(new Standing(sharesRank ? standings.get(i - 1).rank() : i + 1, entry));
+            standings.add(new Standing(sharesRank ? standings.get(i - 1).rank() : i + 1, entry, null));
         }
         return standings;
     }

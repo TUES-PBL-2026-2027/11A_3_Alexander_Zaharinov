@@ -17,6 +17,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import com.clubrank.data.MatchRepository;
 import com.clubrank.data.ParticipantRepository;
 import com.clubrank.data.TournamentRepository;
+import com.clubrank.data.TrackRepository;
 import com.clubrank.logic.RuleBook;
 import com.clubrank.logic.errors.InvalidInputException;
 import com.clubrank.logic.errors.NotFoundException;
@@ -43,6 +44,9 @@ class TournamentServiceTest {
     @Mock
     private ParticipantRepository participants;
 
+    @Mock
+    private TrackRepository tracks;
+
     private TournamentService service;
 
     private final Player ana = new Player(1, "Ana", null, null);
@@ -51,7 +55,7 @@ class TournamentServiceTest {
     void createTheService() {
         RuleBook rules = new RuleBook(List.of(new FifaGame()), List.of(new KnockoutFormat()),
                 List.of(new ByInGameRating()));
-        service = new TournamentService(tournaments, matches, participants, rules, Clock.systemUTC());
+        service = new TournamentService(tournaments, matches, participants, tracks, rules, Clock.systemUTC());
     }
 
     @Test

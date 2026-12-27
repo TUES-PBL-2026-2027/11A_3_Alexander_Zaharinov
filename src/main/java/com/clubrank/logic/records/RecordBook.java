@@ -45,7 +45,7 @@ public class RecordBook {
     // A win makes the streak one longer. A draw or a loss ends it.
     private void countStreaks(Match match) {
         Optional<MatchEntry> winner = game.winner(match);
-        for (MatchEntry side : match.entries()) {
+        for (MatchEntry side : game.sidesThatPlayed(match)) {
             boolean won = winner.filter(entry -> entry == side).isPresent();
             for (long id : side.participant().competitorIds()) {
                 if (won) {

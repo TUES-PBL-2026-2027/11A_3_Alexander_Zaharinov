@@ -15,6 +15,8 @@ import com.clubrank.model.GameType;
 import com.clubrank.model.Match;
 import com.clubrank.model.MatchEntry;
 import com.clubrank.model.Mode;
+import com.clubrank.model.Participant;
+import com.clubrank.model.Player;
 import com.clubrank.model.RecordType;
 
 @Component
@@ -40,6 +42,14 @@ public class FifaGame extends TwoSidedGame {
     @Override
     public Set<FormatType> allowedFormats() {
         return Set.of(FormatType.KNOCKOUT, FormatType.ROUND_ROBIN);
+    }
+
+    // Only 1v1 so far, so every entrant is a single player.
+    @Override
+    public void checkEntrant(Mode mode, Participant entrant) {
+        if (!(entrant instanceof Player)) {
+            throw new InvalidInputException("Only players can enter " + mode);
+        }
     }
 
     @Override

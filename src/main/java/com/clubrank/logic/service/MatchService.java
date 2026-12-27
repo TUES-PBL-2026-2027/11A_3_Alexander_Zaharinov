@@ -50,7 +50,8 @@ public class MatchService {
         }
         TournamentState state = tournaments.state(before.tournamentId());
         // Microseconds, because the database keeps no more than that.
-        Match after = withResult(before, result, clock.instant().truncatedTo(ChronoUnit.MICROS));
+        Match after = withResult(before, state.game().completeResult(before, result),
+                clock.instant().truncatedTo(ChronoUnit.MICROS));
         validate(before, after, state);
 
         matches.saveResult(after);
@@ -65,7 +66,7 @@ public class MatchService {
         }
         TournamentState state = tournaments.state(before.tournamentId());
         // The original time, so the match keeps its place in the history.
-        Match after = withResult(before, result, before.playedAt());
+        Match after = withResult(before, state.game().completeResult(before, result), before.playedAt());
         validate(before, after, state);
         rules.format(state.tournament().format()).checkCorrection(state, after);
 

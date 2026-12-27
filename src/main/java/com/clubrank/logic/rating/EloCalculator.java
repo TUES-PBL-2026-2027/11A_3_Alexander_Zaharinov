@@ -19,16 +19,17 @@ public class EloCalculator {
     /** Works out the changes of a played match. The table itself is not changed. */
     public List<RatingChange> calculate(Match match, Game game, RatingTable ratings) {
         List<RatingChange> changes = new ArrayList<>();
-        for (MatchEntry side : match.entries()) {
+        List<MatchEntry> sides = game.sidesThatPlayed(match);
+        for (MatchEntry side : sides) {
             double mine = ratings.of(side.participant());
             double surprise = 0;
-            for (MatchEntry other : match.entries()) {
+            for (MatchEntry other : sides) {
                 if (other != side) {
                     surprise += game.duel(side, other) - expected(mine, ratings.of(other.participant()));
                 }
             }
             // Divided by the number of opponents, so a race moves a rating about as much as one match.
-            double change = round(K / (match.entries().size() - 1) * surprise);
+            double change = round(K / (sides.size() - 1) * surprise);
 
             for (long id : side.participant().competitorIds()) {
                 double before = ratings.of(id);

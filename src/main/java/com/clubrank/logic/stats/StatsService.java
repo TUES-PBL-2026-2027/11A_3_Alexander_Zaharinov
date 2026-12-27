@@ -94,8 +94,8 @@ public class StatsService {
         int draws = 0;
         int secondWins = 0;
         for (Match match : matches.findPlayed(mode)) {
-            Optional<MatchEntry> a = sideOf(match, first);
-            Optional<MatchEntry> b = sideOf(match, second);
+            Optional<MatchEntry> a = sideOf(game, match, first);
+            Optional<MatchEntry> b = sideOf(game, match, second);
             // Team mates are on the same side, so they did not play against each other.
             if (a.isEmpty() || b.isEmpty() || a.get() == b.get()) {
                 continue;
@@ -121,7 +121,7 @@ public class StatsService {
         int draws = 0;
         int losses = 0;
         for (Match match : matches.findPlayed(mode)) {
-            Optional<MatchEntry> side = sideOf(match, participantId);
+            Optional<MatchEntry> side = sideOf(game, match, participantId);
             if (side.isEmpty()) {
                 continue;
             }
@@ -158,8 +158,8 @@ public class StatsService {
 
     // The side a player or team was on. A player may be on it through a lineup, or only as one of those
     // who played for a team.
-    private Optional<MatchEntry> sideOf(Match match, long id) {
-        return match.entries().stream()
+    private Optional<MatchEntry> sideOf(Game game, Match match, long id) {
+        return game.sidesThatPlayed(match).stream()
                 .filter(side -> side.participant().competitorIds().contains(id)
                         || side.appearances().stream().anyMatch(appearance -> appearance.playerId() == id))
                 .findFirst();

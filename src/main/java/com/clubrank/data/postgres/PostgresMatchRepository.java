@@ -18,6 +18,7 @@ import com.clubrank.data.MatchRepository;
 import com.clubrank.data.ParticipantRepository;
 import com.clubrank.model.Appearance;
 import com.clubrank.model.Cs2Stats;
+import com.clubrank.model.F1Stats;
 import com.clubrank.model.FifaStats;
 import com.clubrank.model.Match;
 import com.clubrank.model.MatchEntry;
@@ -135,6 +136,15 @@ public class PostgresMatchRepository implements MatchRepository {
                     .params(appearanceId, stats.kills(), stats.deaths(), stats.assists(), stats.adr(),
                             stats.headshotPct(), stats.mvps())
                     .update();
+            case F1Stats stats -> jdbc.sql("""
+                            INSERT INTO f1_stats (appearance_id, team_id, grid_position, finish_position,
+                                                  total_time_ms, best_lap_ms, pit_stops, penalty_seconds, dnf)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            """)
+                    .params(appearanceId, stats.teamId(), stats.gridPosition(), stats.finishPosition(),
+                            stats.totalTimeMs(), stats.bestLapMs(), stats.pitStops(), stats.penaltySeconds(),
+                            stats.dnf())
+                    .update();
             case null -> {
                 // Nobody wrote the stats down, so there is no row.
             }
@@ -208,10 +218,13 @@ public class PostgresMatchRepository implements MatchRepository {
         jdbc.sql("""
                         SELECT a.match_id, a.participant_id, a.player_id,
                                f.goals, f.assists AS fifa_assists, f.shots, f.match_rating,
-                               c.kills, c.deaths, c.assists AS cs2_assists, c.adr, c.headshot_pct, c.mvps
+                               c.kills, c.deaths, c.assists AS cs2_assists, c.adr, c.headshot_pct, c.mvps,
+                               r.team_id, r.grid_position, r.finish_position, r.total_time_ms, r.best_lap_ms,
+                               r.pit_stops, r.penalty_seconds, r.dnf
                         FROM appearance a
                         LEFT JOIN fifa_stats f ON f.appearance_id = a.id
                         LEFT JOIN cs2_stats c ON c.appearance_id = a.id
+                        LEFT JOIN f1_stats r ON r.appearance_id = a.id
                         WHERE a.match_id IN (:ids)
                         ORDER BY a.id
                         """)
@@ -224,7 +237,7 @@ public class PostgresMatchRepository implements MatchRepository {
         return appearances;
     }
 
-    // The LEFT JOINs give nulls for the other game, and for both when nobody wrote the stats down.
+    // The LEFT JOINs give nulls for the other games, and for all of them when nobody wrote the stats down.
     private PlayerStats toStats(ResultSet row) throws SQLException {
         if (row.getObject("goals") != null) {
             BigDecimal rating = row.getBigDecimal("match_rating");
@@ -234,6 +247,12 @@ public class PostgresMatchRepository implements MatchRepository {
         if (row.getObject("kills") != null) {
             return new Cs2Stats(row.getInt("kills"), row.getInt("deaths"), row.getInt("cs2_assists"),
                     row.getDouble("adr"), row.getDouble("headshot_pct"), row.getInt("mvps"));
+        }
+        if (row.getObject("finish_position") != null) {
+            return new F1Stats(row.getObject("team_id", Long.class), row.getInt("grid_position"),
+                    row.getInt("finish_position"), row.getObject("total_time_ms", Integer.class),
+                    row.getObject("best_lap_ms", Integer.class), row.getInt("pit_stops"),
+                    row.getInt("penalty_seconds"), row.getBoolean("dnf"));
         }
         return null;
     }
